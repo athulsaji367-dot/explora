@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    function myEmail() {
+      return signedIn() ? request.auth.token.email : "";
+    }
+
+    match /users/{uid} {
+      allow read, create, update, delete: if isOwner(uid);
+    }
+
+    match /jobs/{jobId} {
+      allow read, update, delete: if isOwner(resource.data.ownerUid);
+      allow create: if isOwner(request.resource.data.ownerUid);
+    }
+
+    match /candidates/{candidateId} {
+      allow read, update, delete: if isOwner(resource.data.ownerUid);
+      allow create: if isOwner(request.resource.data.ownerUid);
+    }
+
+    match /profileShares/{shareId} {
+      allow read: if signedIn() && (
+        request.auth.uid == resource.data.fromUid ||
+        myEmail() == resource.data.toEmail
+      );
+      allow create: if signedIn() && request.auth.uid == request.resource.data.fromUid;
+      allow update: if signedIn() && (
+        request.auth.uid == resource.data.fromUid ||
+        myEmail() == resource.data.toEmail
+      );
+      allow delete: if signedIn() && request.auth.uid == resource.data.fromUid;
+    }
+
+    match /departmentRequests/{requestId} {
+      allow read, update, delete: if isOwner(resource.data.ownerUid);
+      allow create: if isOwner(request.resource.data.ownerUid);
+    }
+
+    match /wishlistProfiles/{wishId} {
+      allow read: if signedIn() && (request.auth.uid == resource.data.ownerUid || myEmail() == resource.data.hrEmail || myEmail() == resource.data.addedByEmail || myEmail() == resource.data.deptHeadEmail);
+      allow create: if signedIn() && myEmail() == request.resource.data.addedByEmail;
+      allow update, delete: if signedIn() && (request.auth.uid == resource.data.ownerUid || myEmail() == resource.data.hrEmail || myEmail() == resource.data.addedByEmail);
+    }
+
+    match /outcomes/{outcomeId} {
+      allow read, update, delete: if isOwner(resource.data.ownerUid);
+      // HR records own outcomes. A dept head verdict may also create one
+      // training outcome for the HR owner, tagged with the dept head email.
+      allow create: if signedIn() && (
+        request.auth.uid == request.resource.data.ownerUid ||
+        myEmail() == request.resource.data.createdByEmail
+      );
+    }
+  }
+}
